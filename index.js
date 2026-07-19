@@ -31,6 +31,7 @@ async function run() {
     const bidsCollection = db.collection("bids");
     const usersCollection = db.collection("users");
 
+    // USERS API
     app.post("/users", async (req, res) => {
       const newUser = req.body;
       const email = req.body.email;
@@ -46,6 +47,7 @@ async function run() {
       }
     });
 
+    // PRODUCTS APIS
     app.get("/products", async (req, res) => {
       console.log(req.query);
       const email = req.query.email;
@@ -58,13 +60,43 @@ async function run() {
       res.send(result);
     });
 
-    app.get("/products/:id", async (req, res) => {
-      const id = req.params.id;
-      const query = { _id: new ObjectId(id) };
-      const result = await productsCollection.findOne(query);
+    app.get("/latest-products", async (req, res) => {
+      const cursor = productsCollection
+        .find()
+        .sort({ created_at: -1 })
+        .limit(6);
+      const result = await cursor.toArray();
+      // chatgpt
+      console.log("Latest Products:", result);
       res.send(result);
     });
 
+    // app.get("/products/:id", async (req, res) => {
+    //   const id = req.params.id;
+    //   // chatgpt
+    //   console.log("ID:", id);
+    //   const query = { _id: new ObjectId(id) };
+    //   const result = await productsCollection.findOne(query);
+    //   // chatgpt
+    //   console.log("Result:", result);
+    //   res.send(result);
+    // });
+
+    // chatgpt
+    app.get("/products/:id", async (req, res) => {
+      const id = req.params.id;
+
+      console.log("ID:", id);
+      console.log("Type:", typeof id);
+
+      const result = await productsCollection.findOne({
+        _id: id,
+      });
+
+      console.log("Result:", result);
+
+      res.send(result);
+    });
     app.post("/products", async (req, res) => {
       const newProduct = req.body;
       const result = await productsCollection.insertOne(newProduct);
