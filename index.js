@@ -25,58 +25,49 @@ const logger = (req, res, next) => {
   next();
 };
 
-// const verifyFireBaseToken = async (req, res, next) => {
-//   if (!req.headers.authorization) {
-//     return res.status(401).send({ message: "unauthorized access" });
-//   }
-
-//   const token = req.headers.authorization.split(" ")[1];
-//   if (!token) {
-//     return res.status(401).send({ message: "unauthorized access" });
-//   }
-
-//   // try {
-//   //   const userInfo = await admin.auth().verifyIdToken(token);
-//   //   req.token_email = userInfo.email;
-//   //   console.log("after token validation", userInfo);
-//   //   next();
-//   // } catch {
-//   //   console.log("invalid token");
-//   //   return res.status(401).send({ message: "unauthorized access" });
-//   // }
-//   // verify id token
-
-//   // chatgpt
-//   try {
-//     const userInfo = await admin.auth().verifyIdToken(token);
-//     req.token_email = userInfo.email;
-//     console.log("Verified User:", userInfo);
-//     next();
-//   } catch (error) {
-//     console.log("Firebase Verify Error:", error);
-//     return res.status(401).send({ message: "unauthorized access" });
-//   }
-// };
-
 const verifyFireBaseToken = async (req, res, next) => {
   if (!req.headers.authorization) {
     return res.status(401).send({ message: "unauthorized access" });
   }
 
   const token = req.headers.authorization.split(" ")[1];
+  if (!token) {
+    return res.status(401).send({ message: "unauthorized access" });
+  }
 
   try {
     const userInfo = await getAuth().verifyIdToken(token);
-
     req.token_email = userInfo.email;
-    console.log(userInfo);
-
+    console.log("Verified User:", userInfo);
     next();
   } catch (error) {
     console.log("Firebase Verify Error:", error);
     return res.status(401).send({ message: "unauthorized access" });
   }
 };
+
+const verifyJWTToken = (req, res, next) => {
+  const authorization = req.headers.authorization;
+  if (!authorization) {
+    return res.status(401).send({ message: "unauthorized access" });
+  }
+  const token = authorization.split(" ")[1];
+  if (!token) {
+    return res.status(401).send({ message: "unauthorized access" });
+  }
+
+  jwt.verify(token, process.env.JWT_SECRET, (err, decoded) => {
+    if (err) {
+      return res.status(401).send({ message: "unauthorized access" });
+    }
+    // put it in the right place
+    console.log("after decoded", decoded);
+    req.token_email = decoded.email;
+
+    next();
+  });
+};
+
 const uri = `mongodb+srv://${process.env.DB_USER}:${process.env.DB_PASS}@cluster0.cdjooie.mongodb.net/?appName=Cluster0`;
 
 const client = new MongoClient(uri, {
@@ -162,7 +153,8 @@ async function run() {
 
       res.send(result);
     });
-    app.post("/products", async (req, res) => {
+    app.post("/products", verifyFireBaseToken, async (req, res) => {
+      console.log("headers in the post", req.headers);
       const newProduct = req.body;
       const result = await productsCollection.insertOne(newProduct);
       res.send(result);
@@ -189,29 +181,28 @@ async function run() {
       res.send(result);
     });
 
-    // bids related apis
-
-    app.get("/bids", logger, verifyFireBaseToken, async (req, res) => {
-      console.log("headers", req);
+    app.get("/bids", verifyJWTToken, async (req, res) => {
       const email = req.query.email;
       const query = {};
-
       if (email) {
-        if (email !== req.token_email) {
-          return res.status(403).send({ message: "forbidden access" });
-        }
         query.buyer_email = email;
       }
+
+      // verify user have access to see this data
+      if (email !== req.token_email) {
+        return res.status(403).send({ message: "forbidden access" });
+      }
+
       const cursor = bidsCollection.find(query);
-
       const result = await cursor.toArray();
-
       res.send(result);
     });
 
+    // bids related apis with firebase token verify
+
     app.get(
       "/products/bids/:productId",
-      verifyFireBaseToken,
+      // verifyFireBaseToken,
       async (req, res) => {
         const productId = req.params.productId;
         const query = { product: productId };
@@ -220,17 +211,6 @@ async function run() {
         res.send(result);
       },
     );
-
-    // app.get("/bids", async (req, res) => {
-    //   const query = {};
-    //   if (query.email) {
-    //     query.buyer_email = email;
-    //   }
-
-    //   const cursor = bidsCollection.find(query);
-    //   const result = await cursor.toArray();
-    //   res.send(result);
-    // });
 
     app.post("/bids", async (req, res) => {
       const newBid = req.body;
